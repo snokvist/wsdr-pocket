@@ -1,0 +1,5 @@
+#!/bin/sh
+# APPLaunch entry point for wsdr-pocket (APPLaunch passes no arguments and uses no shell).
+# The LCD is /dev/fb_lcd; the keyboard is found by name (tca8418). Screenshots go to ~/.
+# 2.5 MS/s is the fastest continuous rate this device's USB carries (measured; 5 MS/s misses its deadline).
+exec /usr/share/APPLaunch/bin/wsdr-pocket --fb /dev/fb_lcd --kbd auto --max-cont-msps 2.5 "$@"

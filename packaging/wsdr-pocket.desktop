@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Wi-Fi SDR
+Comment=Spectrum and band map from a Realtek 8812BU/CU/EU Wi-Fi adapter
+Exec=bin/run-wsdr-pocket
+Terminal=false
+Icon=share/images/wsdr-pocket.png
+Type=Application

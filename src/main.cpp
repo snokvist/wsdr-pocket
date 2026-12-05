@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// wsdr-pocket: a Wi-Fi adapter as a pocket spectrum receiver on the M5Stack Cardputer Zero.
+//
+//   wsdr-pocket [--pid 0xb812] [--freq 5180e6] [--fb /dev/fb_lcd|none] [--kbd auto|PATH|none]
+//               [--keys FIFO] [--shots DIR] [--max-cont-msps 2.5]
+//
+// --keys FIFO: key names written to the FIFO act as key presses (left, shift+right, s, g, shot, q...).
+// --max-cont-msps: the fastest continuous rate offered (default: the adapter's own limit). The
+// Cardputer Zero's launcher passes 2.5: its USB carries 2.5 MS/s but not 5 (measured, README).
+#include <chrono>
+#include <csignal>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <string>
+#include <thread>
+
+#include "fb.h"
+#include "input.h"
+#include "radio.h"
+#include "map_page.h"
+#include "spectrum_page.h"
+
+using namespace pocket;
+
+namespace {
+
+volatile std::sig_atomic_t g_stop = 0;
+
+std::string shot_name(const std::string &dir) {
+  char b[64];
+  const std::time_t t = std::time(nullptr);
+  std::strftime(b, sizeof b, "/wsdr-pocket-%Y%m%d-%H%M%S.png", std::localtime(&t));
+  return dir + b;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+  uint16_t pid = 0;
+  std::string fbdev = "/dev/fb_lcd", kbd = "auto", fifo, shots;
+  double max_cont = 80;
+  wsdr::RxSettings set;
+  set.freq = 5180e6;
+  set.rate_sel = 5;
+  for (int i = 1; i < argc; i++) {
+    const std::string k = argv[i];
+    const char *v = i + 1 < argc ? argv[i + 1] : "";
+    if (k == "--pid") pid = static_cast<uint16_t>(std::strtoul(v, nullptr, 0)), i++;
+    else if (k == "--freq") set.freq = std::strtod(v, nullptr), i++;
+    else if (k == "--fb") fbdev = v, i++;
+    else if (k == "--kbd") kbd = v, i++;
+    else if (k == "--keys") fifo = v, i++;
+    else if (k == "--shots") shots = v, i++;
+    else if (k == "--max-cont-msps") max_cont = std::strtod(v, nullptr), i++;
+    else {
+      std::fprintf(stderr, "usage: wsdr-pocket [--pid 0xb812] [--freq HZ] [--fb DEV|none] [--kbd auto|PATH|none]\n"
+                           "                   [--keys FIFO] [--shots DIR] [--max-cont-msps N]\n");
+      return 2;
+    }
+  }
+  if (shots.empty()) {
+    const char *home = std::getenv("HOME");
+    shots = home ? home : "/tmp";
+  }
+  std::signal(SIGINT, [](int) { g_stop = 1; });
+  std::signal(SIGTERM, [](int) { g_stop = 1; });
+
+  Canvas canvas(kScreenW, kScreenH);
+  Framebuffer fb;
+  std::string err;
+  if (fbdev != "none" && !fb.open(fbdev, err))
+    std::fprintf(stderr, "wsdr-pocket: %s (drawing off-screen)\n", err.c_str());
+  Input in;
+  err.clear();
+  in.open(kbd == "none" ? "" : kbd, fifo, err);
+  if (!err.empty())
+    std::fprintf(stderr, "wsdr-pocket: %s\n", err.c_str());
+
+  Radio radio(pid, set, 1024); // pid 0: find the adapter (again after an unplug)
+  SpectrumPage spectrum(radio, set, max_cont);
+  MapPage map(radio, max_cont);
+  Page *page = &spectrum;
+
+  const auto frame = std::chrono::milliseconds(40); // 25 fps
+  auto next = std::chrono::steady_clock::now();
+  auto esc_at = next - std::chrono::hours(1);
+  bool quit = false;
+  while (!g_stop && !quit) {
+    for (const KeyEvent &e : in.poll()) {
+      if (page->key(e))
+        continue;
+      if (e.key == Key::Shot) {
+        const std::string p = shot_name(shots);
+        page->toast.show(canvas.save_png(p) ? "saved " + p.substr(p.rfind('/') + 1) : "screenshot failed");
+      } else if (e.key == Key::Page) {
+        if (page == &map && map.cursor() > 0)
+          spectrum.tune(map.cursor());
+        page->leave();
+        page = page == &map ? static_cast<Page *>(&spectrum) : &map;
+        page->enter();
+      } else if (e.key == Key::Back) {
+        const auto now = std::chrono::steady_clock::now();
+        if (now - esc_at < std::chrono::milliseconds(1500))
+          quit = true;
+        esc_at = now;
+        page->toast.show("Esc again to exit", 1500);
+      } else if (e.key == Key::Quit) {
+        quit = true;
+      }
+    }
+    page->update();
+    page->draw(canvas);
+    fb.show(canvas);
+    next += frame;
+    std::this_thread::sleep_until(next);
+    if (std::chrono::steady_clock::now() > next + frame * 5)
+      next = std::chrono::steady_clock::now(); // fell behind (e.g. suspended): don't race to catch up
+  }
+  canvas.clear(0);
+  fb.show(canvas);
+  return 0;
+}

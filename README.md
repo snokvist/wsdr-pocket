@@ -1,0 +1,84 @@
+# wsdr-pocket
+
+A pocket spectrum receiver for the **M5Stack Cardputer Zero**: a Realtek RTL8812BU, RTL8812CU or
+RTL8812EU USB Wi-Fi adapter, run as a raw-IQ receiver by [wifi-sdr](https://github.com/snokvist/wifi-sdr),
+drawn straight to the 320×170 LCD.
+
+- **Spectrum page:** spectrum and waterfall, tuned by Wi-Fi channel, with fixed gain or the chip's AGC
+  and max hold. What the adapter itself sees stays visible: the 8822C/E centre notch in gapped spans
+  and the 8812BU's centre dip on 2.4 GHz at 10 MS/s and up are shaded and labelled, not hidden.
+- **Band map:** sweeps all of 2.4 GHz or 5 GHz (5080–6165 MHz) and stacks one row per sweep, under a
+  trace of the latest sweep. A cursor picks a frequency; Tab opens the spectrum page there.
+- **Receive only.** The app never transmits.
+
+## What the Cardputer Zero can do (measured)
+
+The Cardputer Zero (Raspberry Pi CM0) has one USB 2 port behind a hub. The adapter's sample stream
+costs 8 bytes per sample, and this host carries about 41 MB/s of it. That gives:
+
+| Span | How | On the Cardputer Zero |
+|---|---|---|
+| 2.5 MHz | continuous | clean, about 13 % of one core |
+| 5 MHz | continuous | **fails**: a bank ships in ~1694 µs against a 1618 µs budget |
+| 10 / 20 / 40 MHz | gapped (whole 8192-sample slices with gaps) | works; ~35 / 19 / 10 % of the time sampled |
+| 80 MHz (8812BU) | gapped | ~5 % sampled, occasional restarts |
+
+So the app offers 2.5 MHz continuous and the gapped spans. A gapped span only runs when you pick it
+(S on the spectrum page, Enter on the band map). The cap is the launcher's `--max-cont-msps 2.5`
+(`packaging/run-wsdr-pocket`); run directly, the app offers what the adapter streams. The band map
+sweeps with wifi-sdr's `Receiver::sweep` (200 ms per step, a 30 ms idle gap between steps against the
+8812BU's RX-DMA stalls). A 5 GHz sweep in 40 MHz gapped slices takes about 9 s, and 2.4 GHz about 1 s.
+
+## Keys
+
+| Key | Spectrum | Band map |
+|---|---|---|
+| `Z` / `C` (Fn: ← →) | tune one channel (Shift: ×4) | move the cursor |
+| `F` / `X` (Fn: ↑ ↓) | gain ±2 dB (Shift: 6 dB) | |
+| `S` | next span | next slice span |
+| `Enter` | | start / stop the sweep |
+| `G` | chip AGC / fixed gain | |
+| `P` | max hold | max hold over sweeps |
+| `B` | 2.4 / 5 GHz | 2.4 / 5 GHz |
+| `H` | key help | |
+| `Tab` | band map | spectrum (at the cursor) |
+| `Fn`+`P` | screenshot to `~/wsdr-pocket-*.png` | same |
+| `Esc` twice | exit | exit |
+
+## Build
+
+The device itself is too small to build devourer, so build on a desktop and copy the binary over.
+
+```sh
+git clone --recursive https://github.com/snokvist/wsdr-pocket   # or: git submodule update --init --recursive
+cmake -S . -B build && cmake --build build -j                    # native (a desktop with a framebuffer)
+```
+
+Cross-building for the Cardputer Zero (Debian 13, arm64, glibc 2.41) needs `g++-aarch64-linux-gnu`,
+`binutils-mipsel-linux-gnu` (the adapter's on-chip programs), and an arm64 sysroot holding the
+device's `libusb-1.0.so.0`, `libudev.so.1`, `libfftw3f.so.3` and their headers, with pkg-config files.
+Link libstdc++ statically (`-static-libstdc++ -static-libgcc`). If the host's glibc is newer than the
+device's, check `aarch64-linux-gnu-objdump -T wsdr-pocket | grep GLIBC_`. Pin any symbol above 2.41 to
+its baseline version with a `-Wl,--wrap=` shim; `remainder` and `log10f` needed it with glibc 2.43.
+
+## Install on the Cardputer Zero
+
+```sh
+scp build-arm64/wsdr-pocket packaging/* pi@cardputer:/tmp/wsdr-pocket/
+ssh pi@cardputer 'sudo /tmp/wsdr-pocket/install.sh'          # --remove takes it out again
+```
+
+The installer puts **Wi-Fi SDR** in the launcher (`/usr/share/APPLaunch`). It also installs the udev
+rule that lets the launcher's user (`pi`, in `plugdev`) open the adapter without root. Plug the
+adapter into the USB-A port. The app takes the adapter over from the kernel's rtw88 driver while it
+runs.
+
+For testing over SSH, `--keys FIFO` makes the app read key names from a FIFO (`left`, `shift+right`,
+`s`, `enter`, `tab`, `shot`, `q`, ...).
+
+## Licence
+
+GPL-2.0-only (it links wifi-sdr and devourer, both GPL-2.0). `src/dsp.*` is wsdr-studio's spectrum
+DSP, used unchanged. `src/font_data.h` holds the printable ASCII glyphs of the Terminus font
+(© Dimitar Zhekov, SIL Open Font License 1.1), made with `tools/psf2h.py`. This app shares no code
+with zerosdr (GPL-3.0); it was only a reference for what a handheld SDR on this device looks like.
