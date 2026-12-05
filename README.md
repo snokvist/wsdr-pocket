@@ -18,8 +18,8 @@ costs 8 bytes per sample, and this host carries about 41 MB/s of it. That gives:
 
 | Span | How | On the Cardputer Zero |
 |---|---|---|
-| 2.5 MHz | continuous | clean, about 13 % of one core |
-| 5 MHz | continuous | **fails**: a bank ships in ~1694 µs against a 1618 µs budget |
+| 2.5 MHz | continuous, in a 5 MHz channel | clean, about 13 % of one core; the channel filter keeps the floor 4.7 dB below a 20 MHz channel folded down |
+| 5 MHz | continuous | **fails**: a bank ships in ~1694 µs against a 1618 µs budget. Packing samples on the chip cannot help: its CPU and USB DMA cannot share a ring bank (wifi-sdr FINDINGS "One master per ring bank") |
 | 10 / 20 / 40 MHz | gapped (whole 8192-sample slices with gaps) | works; ~35 / 19 / 10 % of the time sampled |
 | 80 MHz (8812BU) | gapped | ~5 % sampled, occasional restarts |
 
