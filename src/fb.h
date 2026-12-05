@@ -55,8 +55,13 @@ public:
   // Copies the canvas (clipped) to the screen: only the rows that changed since the last call (the
   // LCD's fbdev flushes the pages written to it, so an unchanged row costs nothing).
   void show(const Canvas &c);
+  // The mapping, and what it held when opened (for ScreenLease to put back).
+  uint8_t *mem() const { return _mem; }
+  size_t len() const { return _len; }
+  const std::vector<uint8_t> &saved() const { return _saved; }
 
 private:
+  std::vector<uint8_t> _saved;
   std::vector<Px> _shown; // what the screen holds (w * h)
   uint8_t *_mem = nullptr;
   size_t _len = 0;

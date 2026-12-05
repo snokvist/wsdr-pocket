@@ -68,7 +68,10 @@ scp build-arm64/wsdr-pocket packaging/* pi@cardputer:/tmp/wsdr-pocket/
 ssh pi@cardputer 'sudo /tmp/wsdr-pocket/install.sh'          # --remove takes it out again
 ```
 
-The installer puts **Wi-Fi SDR** in the launcher (`/usr/share/APPLaunch`). It also installs the udev
+The installer puts **Wi-Fi SDR** in the launcher (`/usr/share/APPLaunch`). While the app runs it owns
+the LCD and the keyboard: it pauses the launcher (which draws to the same framebuffer), and when the app
+ends, however it ends, a small watchdog process (`pocket-lease`) puts the launcher's screen back and lets
+it run again. It also installs the udev
 rule that lets the launcher's user (`pi`, in `plugdev`) open the adapter without root. Plug the
 adapter into the USB-A port. The app takes the adapter over from the kernel's rtw88 driver while it
 runs.

@@ -165,6 +165,7 @@ bool Framebuffer::open(const std::string &dev, std::string &err) {
   _h = static_cast<int>(v.yres);
   _stride = static_cast<int>(f.line_length);
   _shown.assign(static_cast<size_t>(_w) * _h, 0);
+  _saved.assign(_mem, _mem + _len);
   std::memset(_mem, 0, _len); // the screen now matches _shown
   return true;
 }

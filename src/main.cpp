@@ -17,6 +17,7 @@
 
 #include "fb.h"
 #include "input.h"
+#include "lease.h"
 #include "radio.h"
 #include "map_page.h"
 #include "spectrum_page.h"
@@ -69,8 +70,11 @@ int main(int argc, char **argv) {
   Canvas canvas(kScreenW, kScreenH);
   Framebuffer fb;
   std::string err;
+  ScreenLease lease;
   if (fbdev != "none" && !fb.open(fbdev, err))
     std::fprintf(stderr, "wsdr-pocket: %s (drawing off-screen)\n", err.c_str());
+  else if (fbdev != "none")
+    lease.take(fb.mem(), fb.len(), fb.saved()); // (the launcher pauses; the screen comes back at exit)
   Input in;
   err.clear();
   in.open(kbd == "none" ? "" : kbd, fifo, err);
@@ -117,7 +121,5 @@ int main(int argc, char **argv) {
     if (std::chrono::steady_clock::now() > next + frame * 5)
       next = std::chrono::steady_clock::now(); // fell behind (e.g. suspended): don't race to catch up
   }
-  canvas.clear(0);
-  fb.show(canvas);
-  return 0;
+  return 0; // (the lease's watchdog puts the launcher's screen back)
 }
