@@ -60,6 +60,15 @@ int Canvas::text(int x, int y, const std::string &s, Px fg, Font f) {
   return x;
 }
 
+void Canvas::text_scaled(int x, int y, const std::string &s, Px fg, int k) {
+  Canvas g(text_w(s, Font::Big), kBigH);
+  g.text(0, 0, s, 1, Font::Big);
+  for (int yy = 0; yy < g.h(); yy++)
+    for (int xx = 0; xx < g.w(); xx++)
+      if (g.row(yy)[xx])
+        fill(x + xx * k, y + yy * k, k, k, fg);
+}
+
 // PNG with stored (uncompressed) deflate blocks: no zlib needed, and screenshots are small anyway.
 namespace {
 uint32_t crc32(const uint8_t *p, size_t n, uint32_t c = 0) {

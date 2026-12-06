@@ -171,9 +171,7 @@ void SpectrumPage::draw_spectrum(Canvas &c) {
   const std::string err = _radio.opened() ? std::string() : _radio.open_error();
   if (!err.empty()) {
     draw_trace(c, s, {}, nullptr, true);
-    int y = kSpecY + 4; // the error, wrapped into the plot
-    for (size_t i = 0; i < err.size() && y < kSpecY + kSpecH - 12; i += 52, y += 12)
-      c.text(4, y, err.substr(i, 52), kErr);
+    draw_wrapped(c, 4, kSpecY + 4, kScreenW - 8, err, kErr, kSpecY + kSpecH); // (the error, in the plot)
     return;
   }
   if (_f1 <= _f0) {

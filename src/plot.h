@@ -84,6 +84,8 @@ void draw_channel_axis(Canvas &c, int y, int h, double f0, double f1);
 void draw_state(Canvas &c, Radio &radio, bool gapped);
 
 void draw_box(Canvas &c, int x, int y, int w, int h); // a framed panel
+// s word-wrapped into lines at most w px wide from y down, while above y_end; returns the y after it.
+int draw_wrapped(Canvas &c, int x, int y, int w, const std::string &s, Px fg, int y_end = kScreenH);
 
 class Toast {
 public:
