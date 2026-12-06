@@ -21,7 +21,7 @@ void NodePage::draw(Canvas &c) {
   c.fill(0, 0, kScreenW, kHeadH, kPanel);
   c.text(4, 0, "Fleet node", kText, Font::Big);
   const NodeState &s = _st;
-  const std::string link = !s.reached ? "no node service" : !s.paired ? "not paired" : s.up ? "joined" : "looking for its hub";
+  const std::string link = !s.reached ? "waiting for the node" : !s.paired ? "not paired" : s.up ? "joined" : "looking for its hub";
   c.text(kScreenW - 4 - Canvas::text_w(link), 2, link, !s.reached ? kErr : s.up ? kOk : kWarn);
 
   int y = 21;
@@ -45,7 +45,7 @@ void NodePage::draw(Canvas &c) {
   const int x = 8, w = kScreenW - 16, end = y + 68;
   std::string keys = "Enter pair  Esc Esc exit";
   if (!s.reached) {
-    draw_wrapped(c, x, y, w, "The wsdr-node service does not answer. Is it running? (wsdr-node status)", kWarn, end);
+    draw_wrapped(c, x, y, w, "Waiting for the wsdr-node service (it may be starting). See wsdr-node status.", kWarn, end);
   } else if (s.pairing == "looking") {
     y = draw_wrapped(c, x, y, w, "Looking for a hub that is pairing...", kText, end);
     draw_wrapped(c, x, y + 2, w, "In the studio: Fleet > Add a node.", kDim, end);

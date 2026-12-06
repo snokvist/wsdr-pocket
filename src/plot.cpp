@@ -172,9 +172,13 @@ int draw_wrapped(Canvas &c, int x, int y, int w, const std::string &s, Px fg, in
     size_t e = s.find(' ', i);
     if (e == std::string::npos)
       e = s.size();
-    const std::string word = s.substr(i, std::min(e - i, per)); // (a word longer than a line: cut)
+    std::string word = s.substr(i, e - i);
     if (!line.empty() && line.size() + 1 + word.size() > per)
       flush();
+    for (; line.empty() && word.size() > per; word.erase(0, per)) { // (a word longer than a line: split)
+      line = word.substr(0, per);
+      flush();
+    }
     line += (line.empty() ? "" : " ") + word;
     i = e + 1;
   }

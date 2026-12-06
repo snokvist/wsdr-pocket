@@ -15,7 +15,7 @@ namespace pocket {
 
 class NodePage : public Page {
 public:
-  explicit NodePage(int port) : _api(port) {}
+
   bool key(const KeyEvent &e) override;
   void update() override;
   void draw(Canvas &c) override;

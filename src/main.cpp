@@ -8,7 +8,8 @@
 // --max-cont-msps: the fastest continuous rate offered (default: the adapter's own limit). The
 // Cardputer Zero's launcher passes 2.5: its USB carries 2.5 MS/s but not 5 (measured, README).
 // While the wsdr-node service runs here (the adapters lent to a wsdr-studio fleet), the app shows the
-// node instead (node_page.h): its hub, adapters and pairing. --radio opens the radio anyway.
+// node instead (node_page.h): its hub, adapters and pairing; also while the service is (re)starting, so the
+// app never takes its adapters. --radio opens the radio anyway (stop the service first: wsdr-node).
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -97,8 +98,7 @@ int main(int argc, char **argv) {
     std::fprintf(stderr, "wsdr-pocket: %s\n", err.c_str());
 
   // the node service holds the adapters: show it (the radio is not opened at all)
-  const int node_port = radio_only ? 0 : NodeApi::find();
-  std::unique_ptr<NodePage> node = node_port ? std::make_unique<NodePage>(node_port) : nullptr;
+  std::unique_ptr<NodePage> node = !radio_only && NodeApi::installed() ? std::make_unique<NodePage>() : nullptr;
   std::unique_ptr<RadioPages> rp = node ? nullptr : std::make_unique<RadioPages>(pid, set, max_cont);
   Page *page = node ? static_cast<Page *>(node.get()) : &rp->spectrum;
 

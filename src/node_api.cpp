@@ -3,12 +3,14 @@
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
 
 #include <chrono>
 #include <cstdio>
+#include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -155,9 +157,9 @@ std::string http(int port, const char *method, const std::string &target, int &s
   const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
   if (fd < 0)
     return {};
-  const timeval tv{1, 0};
-  ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+  const timeval tv{0, 300000}; // (loopback: the connect and the send are instant or refused)
   ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+  const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(800); // (the whole answer)
   sockaddr_in a{};
   a.sin_family = AF_INET;
   a.sin_port = htons(static_cast<uint16_t>(port));
@@ -168,8 +170,14 @@ std::string http(int port, const char *method, const std::string &target, int &s
                             "\r\nContent-Length: 0\r\n\r\n";
     if (::send(fd, req.data(), req.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(req.size())) {
       char b[4096];
-      for (ssize_t n; resp.size() < 65536 && (n = ::recv(fd, b, sizeof b, 0)) > 0;)
-        resp.append(b, static_cast<size_t>(n));
+      for (ssize_t n = 1; n > 0 && resp.size() < 65536;) {
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(end - std::chrono::steady_clock::now()).count();
+        pollfd p{fd, POLLIN, 0};
+        if (left <= 0 || ::poll(&p, 1, static_cast<int>(left)) <= 0)
+          break;
+        if ((n = ::recv(fd, b, sizeof b, 0)) > 0)
+          resp.append(b, static_cast<size_t>(n));
+      }
     }
   }
   ::close(fd);
@@ -202,7 +210,11 @@ int NodeApi::find() {
   return 0;
 }
 
-NodeApi::NodeApi(int port) : _port(port), _t([this] { run(); }) {}
+bool NodeApi::installed() {
+  return ::access("/etc/systemd/system/multi-user.target.wants/wsdr-node.service", F_OK) == 0 || find() != 0;
+}
+
+NodeApi::NodeApi() : _t([this] { run(); }) {}
 
 NodeApi::~NodeApi() {
   _stop = true;
@@ -217,8 +229,11 @@ NodeState NodeApi::state() const {
 std::string NodeApi::start_pairing() {
   std::ifstream f(kPairToken);
   std::string token;
+  if (!f)
+    return errno == EACCES ? "Can't pair: no access to the pair token. Add this user to plugdev."
+                           : "Can't pair: the node has no pair token. Update wsdr-node, or see its log (wsdr-node logs).";
   if (!std::getline(f, token) || token.empty())
-    return "Can't pair: no access to the pair token. Add this user to plugdev.";
+    return "Can't pair: the node's pair token is empty. See its log (wsdr-node logs).";
   int st;
   const std::string b = http(_port, "POST", "/api/node/pair?t=" + token, st);
   if (st == 202)
@@ -232,10 +247,10 @@ void NodeApi::run() {
     std::string err;
     if (_pair.exchange(false))
       err = start_pairing();
-    int st;
+    int st = 0;
     JVal j;
-    bool ok = is_node(http(_port, "GET", "/api/node", st), j) && st == 200;
-    if (!ok) // (it restarted on another port?)
+    bool ok = _port && is_node(http(_port, "GET", "/api/node", st), j) && st == 200;
+    if (!ok && !_stop) // (not found yet, or it restarted on another port)
       if (const int p = find())
         _port = p, ok = is_node(http(p, "GET", "/api/node", st), j) && st == 200;
     NodeState s;
@@ -263,12 +278,15 @@ void NodeApi::run() {
       std::lock_guard<std::mutex> l(_m);
       if (s.hub_name.empty() && s.hub_host == _st.hub_host)
         s.hub_name = _st.hub_name;
-      // (an error stays until pairing starts)
-      s.pair_error = !err.empty() ? err : s.pairing == "looking" || s.pairing == "code" ? "" : _st.pair_error;
+      // (our error stays while the node's pairing state is what it was then, at most 10 s)
+      const auto now = std::chrono::steady_clock::now();
+      if (!err.empty())
+        _err_state = s.pairing, _err_until = now + std::chrono::seconds(10);
+      s.pair_error = !err.empty() ? err : s.pairing == _err_state && now < _err_until ? _st.pair_error : "";
       s.gen = _st.gen + 1;
       _st = s;
     }
-    for (int k = 0; k < 5 && !_stop; k++)
+    for (int k = 0; k < 5 && !_stop; k++) // (half a second)
       std::this_thread::sleep_for(std::chrono::milliseconds(100));
   }
 }

@@ -7,6 +7,7 @@
 #pragma once
 
 #include <atomic>
+#include <chrono>
 #include <map>
 #include <mutex>
 #include <string>
@@ -42,10 +43,12 @@ struct NodeState {
 
 class NodeApi {
 public:
-  explicit NodeApi(int port);
+  NodeApi();
   ~NodeApi();
-  // The port of a node service running here, or 0 (at start: the app then shows the node, not the radio)
-  static int find();
+  // Is the wsdr-node service set to run here (enabled)? Its adapters are its own then: the app shows the
+  // node, not the radio, even while the service is starting or restarting.
+  static bool installed();
+  static int find(); // the port of the node service answering here, or 0
   NodeState state() const;
   void pair() { _pair = true; } // start pairing (by the hubs' beacons): the poll thread asks
 
@@ -55,7 +58,9 @@ private:
 
   mutable std::mutex _m;
   NodeState _st;
-  std::atomic<int> _port; // the service's (8073, or the next free one it took)
+  std::atomic<int> _port{0}; // the service's (8073, or the next free one it took); 0: not found yet
+  std::string _err_state;    // (poll thread) the node's pairing state when our last error came
+  std::chrono::steady_clock::time_point _err_until{};
   std::atomic<bool> _stop{false}, _pair{false};
   std::thread _t;
 };
