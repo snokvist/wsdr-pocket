@@ -210,8 +210,26 @@ int NodeApi::find() {
   return 0;
 }
 
+// The first line a command prints
+static std::string first_line(const char *cmd) {
+  std::string out;
+  if (FILE *p = ::popen(cmd, "r")) {
+    char b[64] = {};
+    if (std::fgets(b, sizeof b, p))
+      out = b;
+    ::pclose(p);
+  }
+  return out.substr(0, out.find('\n'));
+}
+
 bool NodeApi::installed() {
-  return ::access("/etc/systemd/system/multi-user.target.wants/wsdr-node.service", F_OK) == 0 || find() != 0;
+  const std::string st = first_line("systemctl is-active wsdr-node 2>/dev/null");
+  if (st == "active" || st == "activating" || st == "deactivating" || st == "reloading") // (restarting: activating)
+    return true;
+  const std::string sys = first_line("systemctl is-system-running 2>/dev/null");
+  if ((sys == "initializing" || sys == "starting") && first_line("systemctl is-enabled wsdr-node 2>/dev/null") == "enabled")
+    return true; // (booting: it starts soon)
+  return find() != 0; // (one started by hand)
 }
 
 NodeApi::NodeApi() : _t([this] { run(); }) {}
@@ -226,7 +244,7 @@ NodeState NodeApi::state() const {
   return _st;
 }
 
-std::string NodeApi::start_pairing() {
+std::string NodeApi::post(const std::string &path) {
   std::ifstream f(kPairToken);
   std::string token;
   if (!f)
@@ -235,8 +253,8 @@ std::string NodeApi::start_pairing() {
   if (!std::getline(f, token) || token.empty())
     return "Can't pair: the node's pair token is empty. See its log (wsdr-node logs).";
   int st;
-  const std::string b = http(_port, "POST", "/api/node/pair?t=" + token, st);
-  if (st == 202)
+  const std::string b = http(_port, "POST", path + "?t=" + token, st);
+  if (st / 100 == 2)
     return {};
   JVal j;
   return st == 0 ? "The node does not answer." : "Can't pair: " + (parse_json(b, j) && !j.str("error").empty() ? j.str("error") : "refused (" + std::to_string(st) + ")");
@@ -246,7 +264,9 @@ void NodeApi::run() {
   while (!_stop) {
     std::string err;
     if (_pair.exchange(false))
-      err = start_pairing();
+      err = post("/api/node/pair");
+    if (_cancel.exchange(false))
+      err = post("/api/node/pair/cancel");
     int st = 0;
     JVal j;
     bool ok = _port && is_node(http(_port, "GET", "/api/node", st), j) && st == 200;
@@ -261,6 +281,9 @@ void NodeApi::run() {
       s.paired = j.flag("paired");
       s.up = h.flag("up");
       s.hub_host = h.str("host");
+      s.hub_name = h.str("name");
+      s.hub_error = h.str("error");
+      s.not_paired = h.flag("not_paired");
       for (const JVal &a : j["adapters"].a) {
         const std::string mac = a.str("mac");
         s.adapters.push_back(a.str("chip") + (mac.size() > 5 ? " .." + mac.substr(mac.size() - 5) : ""));
@@ -270,14 +293,12 @@ void NodeApi::run() {
         s.code = pr.str("code");
         s.pair_hub = pr.str("hub");
         s.pair_msg = pr.str("msg");
-        if (s.pair_hub.size() && s.hub_host == pr.str("host"))
-          s.hub_name = s.pair_hub; // (the hub it paired with: its name)
+        if (pr["left"].t == JVal::T::Num)
+          s.left = static_cast<int>(pr["left"].n);
       }
     }
     {
       std::lock_guard<std::mutex> l(_m);
-      if (s.hub_name.empty() && s.hub_host == _st.hub_host)
-        s.hub_name = _st.hub_name;
       // (our error stays while the node's pairing state is what it was then, at most 10 s)
       const auto now = std::chrono::steady_clock::now();
       if (!err.empty())

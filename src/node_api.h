@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // The local wsdr-node service (wsdr-studio's backend as a fleet node, docs/NODE.md there), seen through
-// its HTTP API on 127.0.0.1: GET /api/node for its state, POST /api/node/pair to start pairing with a hub.
+// its HTTP API on 127.0.0.1: GET /api/node for its state, POST /api/node/pair to start pairing with a hub,
+// POST /api/node/pair/cancel to stop.
 // Starting pairing needs the node's pair token (/run/wsdr-node/pair-token, readable by plugdev).
 //
 // A thread polls the state twice a second and sends a pairing request; the page reads the latest copy.
@@ -33,10 +34,12 @@ bool parse_json(const std::string &text, JVal &out);
 struct NodeState {
   bool reached = false;  // the service answered
   bool paired = false, up = false;
-  std::string node, hub_host, hub_name;
+  bool not_paired = false; // its hub said it does not know this node
+  std::string node, hub_host, hub_name, hub_error; // hub_error: why it has not joined
   std::vector<std::string> adapters; // "RTL8822C …22:9b"
-  std::string pairing = "idle";      // idle, looking, code, paired, refused, failed
+  std::string pairing = "idle";      // idle, looking, code, paired, refused, failed, cancelled
   std::string code, pair_hub, pair_msg;
+  int left = -1;                     // (code) seconds left to answer in the studio
   std::string pair_error;            // why our last request did not start pairing
   unsigned gen = 0;                  // counts the polls (the page copies a new one only)
 };
@@ -45,23 +48,24 @@ class NodeApi {
 public:
   NodeApi();
   ~NodeApi();
-  // Is the wsdr-node service set to run here (enabled)? Its adapters are its own then: the app shows the
-  // node, not the radio, even while the service is starting or restarting.
+  // Does the wsdr-node service hold this board's adapters: running, starting or restarting (or, while
+  // systemd boots, enabled)? The app shows the node then, never the radio.
   static bool installed();
   static int find(); // the port of the node service answering here, or 0
   NodeState state() const;
-  void pair() { _pair = true; } // start pairing (by the hubs' beacons): the poll thread asks
+  void pair() { _pair = true; }     // start pairing (by the hubs' beacons): the poll thread asks
+  void cancel() { _cancel = true; } // stop pairing
 
 private:
   void run();
-  std::string start_pairing(); // "" once started, else why not
+  std::string post(const std::string &path); // a POST with the pair token: "" once done, else why not
 
   mutable std::mutex _m;
   NodeState _st;
   std::atomic<int> _port{0}; // the service's (8073, or the next free one it took); 0: not found yet
   std::string _err_state;    // (poll thread) the node's pairing state when our last error came
   std::chrono::steady_clock::time_point _err_until{};
-  std::atomic<bool> _stop{false}, _pair{false};
+  std::atomic<bool> _stop{false}, _pair{false}, _cancel{false};
   std::thread _t;
 };
 
