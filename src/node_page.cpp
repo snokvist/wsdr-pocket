@@ -22,7 +22,7 @@ void NodePage::draw(Canvas &c) {
   c.text(4, 0, "Fleet node", kText, Font::Big);
   const NodeState &s = _st;
   const std::string link = !s.reached ? "waiting for the node" : !s.paired ? "not paired" : s.up ? "joined" : "looking for its hub";
-  c.text(kScreenW - 4 - Canvas::text_w(link), 2, link, !s.reached ? kErr : s.up ? kOk : kWarn);
+  c.text(kScreenW - 4 - Canvas::text_w(link), 2, link, s.up ? kOk : kWarn);
 
   int y = 21;
   if (s.reached) {
