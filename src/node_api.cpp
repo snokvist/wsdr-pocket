@@ -223,12 +223,14 @@ static std::string first_line(const char *cmd) {
 }
 
 bool NodeApi::installed() {
-  const std::string st = first_line("systemctl is-active wsdr-node 2>/dev/null");
+  const std::string st = first_line("systemctl show -p ActiveState --value wsdr-node 2>/dev/null");
   if (st == "active" || st == "activating" || st == "deactivating" || st == "reloading") // (restarting: activating)
     return true;
-  const std::string sys = first_line("systemctl is-system-running 2>/dev/null");
-  if ((sys == "initializing" || sys == "starting") && first_line("systemctl is-enabled wsdr-node 2>/dev/null") == "enabled")
-    return true; // (booting: it starts soon)
+  if (::access("/etc/systemd/system/multi-user.target.wants/wsdr-node.service", F_OK) == 0) { // (enabled)
+    const std::string sys = first_line("systemctl is-system-running 2>/dev/null");
+    if (sys == "initializing" || sys == "starting")
+      return true; // (booting: it starts soon)
+  }
   return find() != 0; // (one started by hand)
 }
 
@@ -254,7 +256,7 @@ std::string NodeApi::post(const std::string &path) {
     return "Can't pair: the node's pair token is empty. See its log (wsdr-node logs).";
   int st;
   const std::string b = http(_port, "POST", path + "?t=" + token, st);
-  if (st / 100 == 2)
+  if (st / 100 == 2 || (st == 409 && path.ends_with("/cancel"))) // (a cancel when it has just ended: done)
     return {};
   JVal j;
   return st == 0 ? "The node does not answer." : "Can't pair: " + (parse_json(b, j) && !j.str("error").empty() ? j.str("error") : "refused (" + std::to_string(st) + ")");
