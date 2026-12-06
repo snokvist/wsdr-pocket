@@ -246,29 +246,30 @@ NodeState NodeApi::state() const {
   return _st;
 }
 
-std::string NodeApi::post(const std::string &path) {
+std::string NodeApi::post(const std::string &path, const std::string &what) {
+  const std::string cant = "Can't " + what + ": ";
   std::ifstream f(kPairToken);
   std::string token;
   if (!f)
-    return errno == EACCES ? "Can't pair: no access to the pair token. Add this user to plugdev."
-                           : "Can't pair: the node has no pair token. Update wsdr-node, or see its log (wsdr-node logs).";
+    return cant + (errno == EACCES ? "no access to the pair token. Add this user to plugdev."
+                                   : "the node has no pair token. Update wsdr-node, or see its log (wsdr-node logs).");
   if (!std::getline(f, token) || token.empty())
-    return "Can't pair: the node's pair token is empty. See its log (wsdr-node logs).";
+    return cant + "the node's pair token is empty. See its log (wsdr-node logs).";
   int st;
   const std::string b = http(_port, "POST", path + "?t=" + token, st);
   if (st / 100 == 2 || (st == 409 && path.ends_with("/cancel"))) // (a cancel when it has just ended: done)
     return {};
   JVal j;
-  return st == 0 ? "The node does not answer." : "Can't pair: " + (parse_json(b, j) && !j.str("error").empty() ? j.str("error") : "refused (" + std::to_string(st) + ")");
+  return st == 0 ? "The node does not answer." : cant + (parse_json(b, j) && !j.str("error").empty() ? j.str("error") : "refused (" + std::to_string(st) + ")");
 }
 
 void NodeApi::run() {
   while (!_stop) {
     std::string err;
     if (_pair.exchange(false))
-      err = post("/api/node/pair");
+      err = post("/api/node/pair", "pair");
     if (_cancel.exchange(false))
-      err = post("/api/node/pair/cancel");
+      err = post("/api/node/pair/cancel", "cancel");
     int st = 0;
     JVal j;
     bool ok = _port && is_node(http(_port, "GET", "/api/node", st), j) && st == 200;

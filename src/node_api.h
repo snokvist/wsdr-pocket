@@ -58,7 +58,8 @@ public:
 
 private:
   void run();
-  std::string post(const std::string &path); // a POST with the pair token: "" once done, else why not
+  // a POST with the pair token: "" once done, else why not (what: "pair", "cancel")
+  std::string post(const std::string &path, const std::string &what);
 
   mutable std::mutex _m;
   NodeState _st;

@@ -25,6 +25,7 @@ private:
   NodeApi _api;
   NodeState _st;
   bool _radio = false; // Tab: how to get the radio
+  std::chrono::steady_clock::time_point _asked{}; // Enter: pairing asked for
 };
 
 } // namespace pocket

@@ -6,10 +6,12 @@
 namespace pocket {
 
 bool NodePage::key(const KeyEvent &e) {
-  const bool pairing = _st.pairing == "looking" || _st.pairing == "code";
+  // (just asked: the node's state comes with the next poll; Esc cancels meanwhile too)
+  const bool pairing = _st.pairing == "looking" || _st.pairing == "code" ||
+                       std::chrono::steady_clock::now() - _asked < std::chrono::seconds(2);
   if (e.key == Key::Enter) {
     if (!pairing && !_radio) // (one at a time)
-      _api.pair();
+      _api.pair(), _asked = std::chrono::steady_clock::now();
     return true;
   }
   if (e.key == Key::Back && (pairing || _radio)) { // (not toward Esc Esc exit)
