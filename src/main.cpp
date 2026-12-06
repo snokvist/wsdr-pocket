@@ -7,11 +7,14 @@
 // --keys FIFO: key names written to the FIFO act as key presses (left, shift+right, s, g, shot, q...).
 // --max-cont-msps: the fastest continuous rate offered (default: the adapter's own limit). The
 // Cardputer Zero's launcher passes 2.5: its USB carries 2.5 MS/s but not 5 (measured, README).
+// While the wsdr-node service runs here (the adapters lent to a wsdr-studio fleet), the app shows the
+// node instead (node_page.h): its hub, adapters and pairing. --radio opens the radio anyway.
 #include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <memory>
 #include <string>
 #include <thread>
 
@@ -20,6 +23,7 @@
 #include "lease.h"
 #include "radio.h"
 #include "map_page.h"
+#include "node_page.h"
 #include "spectrum_page.h"
 
 using namespace pocket;
@@ -27,6 +31,15 @@ using namespace pocket;
 namespace {
 
 volatile std::sig_atomic_t g_stop = 0;
+
+// The radio and its two pages (not made while the node service holds the adapters)
+struct RadioPages {
+  Radio radio;
+  SpectrumPage spectrum;
+  MapPage map;
+  RadioPages(uint16_t pid, const wsdr::RxSettings &set, double max_cont)
+      : radio(pid, set, 1024), spectrum(radio, set, max_cont), map(radio, max_cont) {} // (pid 0: find the adapter, again after an unplug)
+};
 
 std::string shot_name(const std::string &dir) {
   char b[64];
@@ -41,6 +54,7 @@ int main(int argc, char **argv) {
   uint16_t pid = 0;
   std::string fbdev = "/dev/fb_lcd", kbd = "auto", fifo, shots;
   double max_cont = 80;
+  bool radio_only = false;
   wsdr::RxSettings set;
   set.freq = 5180e6;
   set.rate_sel = 5;
@@ -54,9 +68,10 @@ int main(int argc, char **argv) {
     else if (k == "--keys") fifo = v, i++;
     else if (k == "--shots") shots = v, i++;
     else if (k == "--max-cont-msps") max_cont = std::strtod(v, nullptr), i++;
+    else if (k == "--radio") radio_only = true;
     else {
       std::fprintf(stderr, "usage: wsdr-pocket [--pid 0xb812] [--freq HZ] [--fb DEV|none] [--kbd auto|PATH|none]\n"
-                           "                   [--keys FIFO] [--shots DIR] [--max-cont-msps N]\n");
+                           "                   [--keys FIFO] [--shots DIR] [--max-cont-msps N] [--radio]\n");
       return 2;
     }
   }
@@ -81,10 +96,11 @@ int main(int argc, char **argv) {
   if (!err.empty())
     std::fprintf(stderr, "wsdr-pocket: %s\n", err.c_str());
 
-  Radio radio(pid, set, 1024); // pid 0: find the adapter (again after an unplug)
-  SpectrumPage spectrum(radio, set, max_cont);
-  MapPage map(radio, max_cont);
-  Page *page = &spectrum;
+  // the node service holds the adapters: show it (the radio is not opened at all)
+  const int node_port = radio_only ? 0 : NodeApi::find();
+  std::unique_ptr<NodePage> node = node_port ? std::make_unique<NodePage>(node_port) : nullptr;
+  std::unique_ptr<RadioPages> rp = node ? nullptr : std::make_unique<RadioPages>(pid, set, max_cont);
+  Page *page = node ? static_cast<Page *>(node.get()) : &rp->spectrum;
 
   const auto frame = std::chrono::milliseconds(40); // 25 fps
   auto next = std::chrono::steady_clock::now();
@@ -97,11 +113,11 @@ int main(int argc, char **argv) {
       if (e.key == Key::Shot) {
         const std::string p = shot_name(shots);
         page->toast.show(canvas.save_png(p) ? "saved " + p.substr(p.rfind('/') + 1) : "screenshot failed");
-      } else if (e.key == Key::Page) {
-        if (page == &map && map.cursor() > 0)
-          spectrum.tune(map.cursor());
+      } else if (e.key == Key::Page && rp) {
+        if (page == &rp->map && rp->map.cursor() > 0)
+          rp->spectrum.tune(rp->map.cursor());
         page->leave();
-        page = page == &map ? static_cast<Page *>(&spectrum) : &map;
+        page = page == &rp->map ? static_cast<Page *>(&rp->spectrum) : &rp->map;
         page->enter();
       } else if (e.key == Key::Back) {
         const auto now = std::chrono::steady_clock::now();

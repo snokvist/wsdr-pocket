@@ -38,6 +38,7 @@ public:
   void shade(int x, int y, int w, int h, Px c, int alpha);
   // Text at (x, y) = top-left; returns the x after the last glyph.
   int text(int x, int y, const std::string &s, Px fg, Font f = Font::Small);
+  void text_scaled(int x, int y, const std::string &s, Px fg, int k); // the big font, each pixel k x k
   static int text_w(const std::string &s, Font f = Font::Small);
 
   bool save_png(const std::string &path) const;

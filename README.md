@@ -45,6 +45,17 @@ sweeps with wifi-sdr's `Receiver::sweep` (200 ms per step, a 30 ms idle gap betw
 | `Fn`+`P` | screenshot to `~/wsdr-pocket-*.png` | same |
 | `Esc` twice | exit | exit |
 
+## As a fleet node
+
+When the board runs the `wsdr-node` service (wsdr-studio's `docs/NODE.md`), which lends its adapters to a
+wsdr-studio hub, the app opens on a **Fleet node** page instead of the radio. The page shows the node's hub,
+its adapters and how the link stands. To pair the node with a hub, first press **Add a node** in the
+studio's Fleet view, then press **Enter** here. The app shows the code in large digits; press **Pair** in
+the studio if it shows the same code. The page reads the node's local API
+(`GET http://127.0.0.1:8073/api/node`). It starts pairing with the node's pair token
+(`/run/wsdr-node/pair-token`), which members of `plugdev`, such as `pi`, can read. `--radio` opens the
+radio anyway.
+
 ## Build
 
 The device itself is too small to build devourer, so build on a desktop and copy the binary over.

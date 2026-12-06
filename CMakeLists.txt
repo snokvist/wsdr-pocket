@@ -21,7 +21,7 @@ pkg_check_modules(FFTW3F REQUIRED IMPORTED_TARGET fftw3f)
 find_package(Threads REQUIRED)
 
 add_executable(wsdr-pocket src/main.cpp src/fb.cpp src/input.cpp src/lease.cpp src/radio.cpp src/plot.cpp src/spectrum_page.cpp
-               src/map_page.cpp src/dsp.cpp)
+               src/map_page.cpp src/dsp.cpp src/node_api.cpp src/node_page.cpp)
 target_link_libraries(wsdr-pocket PRIVATE wsdrcore iqdsp PkgConfig::FFTW3F Threads::Threads)
 target_compile_options(wsdr-pocket PRIVATE -Wall -Wextra)
 add_dependencies(wsdr-pocket wsdr_fw)
