@@ -5,7 +5,7 @@
 //   y 0-15     header: "Fleet node", the link state (joined, looking for its hub, not paired)
 //   y 21-60    hub, adapters
 //   y 78-152   pairing: what Enter does; looking; the code (large) to check in the studio, the time left;
-//              the outcome; why it has not joined. Tab: how to get the radio back (stop the service)
+//              the outcome; why it has not joined. Tab: use the radio here instead (Enter stops the node)
 //   y 158-169  keys (Esc cancels pairing, and does not count toward Esc Esc exit then)
 #pragma once
 
@@ -19,12 +19,12 @@ public:
 
   bool key(const KeyEvent &e) override;
   void update() override;
-  void draw(Canvas &c) override;
+  void draw(Canvas &c) override; // (Enter in the radio panel is main's: it stops the node, opens the radio)
 
 private:
   NodeApi _api;
   NodeState _st;
-  bool _radio = false; // Tab: how to get the radio
+  bool _radio = false; // Tab: use the radio instead?
   std::chrono::steady_clock::time_point _asked{}; // Enter: pairing asked for
 };
 

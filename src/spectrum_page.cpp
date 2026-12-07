@@ -212,6 +212,7 @@ void SpectrumPage::draw_help(Canvas &c) {
       "G   chip AGC / fixed gain",
       "P   max hold          B   2.4 / 5 GHz",
       "Tab band map          Fn+P  screenshot",
+      "N twice: fleet node (lends the adapter)",
       "H   this help         Esc twice: exit",
   };
   const int n = static_cast<int>(sizeof lines / sizeof *lines);

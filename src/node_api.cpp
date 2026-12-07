@@ -234,6 +234,24 @@ bool NodeApi::installed() {
   return find() != 0; // (one started by hand)
 }
 
+bool NodeApi::exists() { return first_line("systemctl show -p LoadState --value wsdr-node 2>/dev/null") == "loaded"; }
+
+std::string NodeApi::set_service(bool on) {
+  const std::string cmd = std::string("sudo -n /usr/bin/systemctl ") + (on ? "enable" : "disable") +
+                          " --now wsdr-node </dev/null 2>&1";
+  std::string out;
+  if (FILE *p = ::popen(cmd.c_str(), "r")) {
+    for (char b[256]; std::fgets(b, sizeof b, p);)
+      out += b;
+    if (::pclose(p) == 0)
+      return "";
+  }
+  if (out.find("password is required") != std::string::npos)
+    return "No sudo rule for it: run install.sh again";
+  const std::string first = out.substr(0, out.find('\n'));
+  return (std::string("Can't ") + (on ? "start" : "stop") + " the node" + (first.empty() ? "" : ": " + first)).substr(0, 50);
+}
+
 NodeApi::NodeApi() : _t([this] { run(); }) {}
 
 NodeApi::~NodeApi() {

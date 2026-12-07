@@ -1,0 +1,3 @@
+# wsdr-pocket: the app turns fleet node mode (the wsdr-node service) on and off itself.
+# These two commands only, for the launcher's user (pi, in plugdev). Installed by install.sh.
+%plugdev ALL=(root) NOPASSWD: /usr/bin/systemctl enable --now wsdr-node, /usr/bin/systemctl disable --now wsdr-node

@@ -50,6 +50,7 @@ Key map(int code) {
   case KEY_B: return Key::Band;
   case KEY_H: case KEY_HELP: return Key::Help;
   case KEY_TAB: return Key::Page;
+  case KEY_N: return Key::Node;
   case KEY_ENTER: case KEY_SPACE: return Key::Enter;
   case KEY_ESC: case KEY_BACKSPACE: return Key::Back;
   case KEY_F12: return Key::Shot; // Fn+P
@@ -72,8 +73,8 @@ Key map_name(const std::string &n0, bool &shift) {
     Key key;
   } names[] = {{"left", Key::Left}, {"right", Key::Right}, {"up", Key::Up},       {"down", Key::Down},
                {"s", Key::Span},    {"g", Key::Agc},     {"p", Key::Peak},      {"b", Key::Band},
-               {"h", Key::Help},    {"tab", Key::Page},  {"enter", Key::Enter}, {"esc", Key::Back},
-               {"shot", Key::Shot}, {"q", Key::Quit}};
+               {"h", Key::Help},    {"tab", Key::Page},  {"n", Key::Node},      {"enter", Key::Enter},
+               {"esc", Key::Back},  {"shot", Key::Shot}, {"q", Key::Quit}};
   for (const auto &e : names)
     if (n == e.name)
       return e.key;
