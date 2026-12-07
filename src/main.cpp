@@ -10,6 +10,7 @@
 // While the wsdr-node service runs here (the adapters lent to a wsdr-studio fleet), the app shows the
 // node instead (node_page.h): its hub, adapters and pairing; also while the service is (re)starting, so the
 // app never takes its adapters. --radio opens the radio anyway (stop the service first: wsdr-node).
+// The app switches between the two itself (NodeApi::set_service; README).
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -99,18 +100,66 @@ int main(int argc, char **argv) {
 
   // the node service holds the adapters: show it (the radio is not opened at all)
   std::unique_ptr<NodePage> node = !radio_only && NodeApi::installed() ? std::make_unique<NodePage>() : nullptr;
-  std::unique_ptr<RadioPages> rp = node ? nullptr : std::make_unique<RadioPages>(pid, set, max_cont);
-  Page *page = node ? static_cast<Page *>(node.get()) : &rp->spectrum;
+  std::unique_ptr<RadioPages> rp;
+  Page *page = node.get();
+  const auto open_radio = [&] { // (it opens the adapter itself)
+    rp = std::make_unique<RadioPages>(pid, set, max_cont);
+    page = &rp->spectrum;
+  };
+  if (!node)
+    open_radio();
+
+  // node mode off or on: systemctl takes a few seconds, so say so on the screen first
+  const auto busy = [&](const std::string &msg) {
+    page->toast.show(msg);
+    page->draw(canvas);
+    fb.show(canvas);
+  };
+  const auto to_radio = [&] {
+    busy("Stopping the node...");
+    if (const std::string e = NodeApi::set_service(false); !e.empty())
+      return node->toast.show(e, 5000);
+    node.reset();
+    open_radio();
+  };
+  const auto to_node = [&] {
+    busy("Starting the node...");
+    page->leave();
+    rp.reset(); // (the adapter closed first: the node takes it)
+    if (const std::string e = NodeApi::set_service(true); !e.empty()) {
+      open_radio();
+      return page->toast.show(e, 5000);
+    }
+    node = std::make_unique<NodePage>();
+    page = node.get();
+  };
 
   const auto frame = std::chrono::milliseconds(40); // 25 fps
   auto next = std::chrono::steady_clock::now();
-  auto esc_at = next - std::chrono::hours(1);
+  auto esc_at = next - std::chrono::hours(1), node_at = esc_at;
+  // a key pressed twice within 1.5 s: the first press shows what the second one does
+  const auto twice = [&](std::chrono::steady_clock::time_point &at, const char *msg) {
+    const auto now = std::chrono::steady_clock::now();
+    const bool again = now - at < std::chrono::milliseconds(1500);
+    at = now;
+    if (!again)
+      page->toast.show(msg, 1500);
+    return again;
+  };
   bool quit = false;
   while (!g_stop && !quit) {
     for (const KeyEvent &e : in.poll()) {
       if (page->key(e))
         continue;
-      if (e.key == Key::Shot) {
+      if (e.key == Key::Enter && node) { // (the node page's "use the radio here?" panel)
+        to_radio();
+        break; // (the keys after it were meant for the old page)
+      } else if (e.key == Key::Node && rp && NodeApi::exists()) {
+        if (twice(node_at, "N again: fleet node mode (lends the adapter)")) {
+          to_node();
+          break;
+        }
+      } else if (e.key == Key::Shot) {
         const std::string p = shot_name(shots);
         page->toast.show(canvas.save_png(p) ? "saved " + p.substr(p.rfind('/') + 1) : "screenshot failed");
       } else if (e.key == Key::Page && rp) {
@@ -120,11 +169,7 @@ int main(int argc, char **argv) {
         page = page == &rp->map ? static_cast<Page *>(&rp->spectrum) : &rp->map;
         page->enter();
       } else if (e.key == Key::Back) {
-        const auto now = std::chrono::steady_clock::now();
-        if (now - esc_at < std::chrono::milliseconds(1500))
-          quit = true;
-        esc_at = now;
-        page->toast.show("Esc again to exit", 1500);
+        quit = twice(esc_at, "Esc again to exit");
       } else if (e.key == Key::Quit) {
         quit = true;
       }

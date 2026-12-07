@@ -52,6 +52,11 @@ public:
   // systemd boots, enabled)? The app shows the node then, never the radio.
   static bool installed();
   static int find(); // the port of the node service answering here, or 0
+  static bool exists(); // is wsdr-node installed here (running or not)? installed(): does it hold the adapters
+  // Node mode on or off for good: systemctl enable/disable --now wsdr-node, through the sudo rule
+  // install.sh adds (those two commands only). Waits until the service has started or stopped.
+  // "" once done, else why not (one short line).
+  static std::string set_service(bool on);
   NodeState state() const;
   void pair() { _pair = true; }     // start pairing (by the hubs' beacons): the poll thread asks
   void cancel() { _cancel = true; } // stop pairing

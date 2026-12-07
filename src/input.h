@@ -13,7 +13,7 @@ namespace pocket {
 
 enum class Key {
   None, Left, Right, Up, Down, // tune / gain
-  Span, Agc, Peak, Band, Help, Page, Enter, Back, Shot, Quit
+  Span, Agc, Peak, Band, Help, Page, Node, Enter, Back, Shot, Quit
 };
 
 struct KeyEvent {

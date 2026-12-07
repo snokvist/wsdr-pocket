@@ -56,6 +56,11 @@ the studio if it shows the same code. The page reads the node's local API
 (`/run/wsdr-node/pair-token`), which members of `plugdev`, such as `pi`, can read. `--radio` opens the
 radio anyway.
 
+The app switches between the two modes itself. On the node page, **Tab** then **Enter** stops the node and
+opens the radio. On the radio's pages, **N** twice closes the radio and starts the node. Either way the
+choice lasts: the app runs `systemctl disable --now wsdr-node` or `enable --now`, through the sudo rule
+that `install.sh` adds.
+
 ## Build
 
 The device itself is too small to build devourer, so build on a desktop and copy the binary over.
@@ -83,7 +88,9 @@ The installer puts **Wi-Fi SDR** in the launcher (`/usr/share/APPLaunch`). While
 the LCD and the keyboard: it pauses the launcher (which draws to the same framebuffer), and when the app
 ends, however it ends, a small watchdog process (`pocket-lease`) puts the launcher's screen back and lets
 it run again. It also installs the udev
-rule that lets the launcher's user (`pi`, in `plugdev`) open the adapter without root. Plug the
+rule that lets the launcher's user (`pi`, in `plugdev`) open the adapter without root, and a sudo rule
+(`/etc/sudoers.d/wsdr-pocket`) that allows only `systemctl enable --now wsdr-node` and
+`systemctl disable --now wsdr-node`, so the app can turn fleet node mode on and off. Plug the
 adapter into the USB-A port. The app takes the adapter over from the kernel's rtw88 driver while it
 runs.
 

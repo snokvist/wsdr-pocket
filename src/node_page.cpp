@@ -10,7 +10,11 @@ bool NodePage::key(const KeyEvent &e) {
   const bool pairing = _st.pairing == "looking" || _st.pairing == "code" ||
                        std::chrono::steady_clock::now() - _asked < std::chrono::seconds(2);
   if (e.key == Key::Enter) {
-    if (!pairing && !_radio) // (one at a time)
+    if (_radio) { // (main's: it stops the node and opens the radio)
+      _radio = false;
+      return false;
+    }
+    if (!pairing) // (one at a time)
       _api.pair(), _asked = std::chrono::steady_clock::now();
     return true;
   }
@@ -70,10 +74,10 @@ void NodePage::draw(Canvas &c) {
   const int x = 8, w = kScreenW - 16, end = y + 68;
   std::string keys = "Enter pair  Tab radio  Esc Esc exit";
   if (_radio) {
-    y = draw_wrapped(c, x, y, w, "The radio: the node holds the adapters. Stop it for good, then open this app again:", kText, end);
-    y = draw_wrapped(c, x, y + 2, w, "sudo systemctl disable --now wsdr-node", kHold, end);
-    draw_wrapped(c, x, y + 2, w, "Undo: sudo systemctl enable --now wsdr-node", kDim, end);
-    keys = "Tab or Esc back";
+    y = draw_wrapped(c, x, y, w, "Use the radio here? The node stops and gives its adapters back; it leaves the fleet "
+                                 "and stays off, also after a reboot.", kText, end);
+    draw_wrapped(c, x, y + 2, w, "Node mode again: N twice on the radio's pages.", kDim, end);
+    keys = "Enter stop the node  Tab or Esc back";
   } else if (!s.reached) {
     draw_wrapped(c, x, y, w, "Waiting for the wsdr-node service (it may be starting). See wsdr-node status.", kWarn, end);
   } else if (s.pairing == "looking") {
