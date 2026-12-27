@@ -51,12 +51,24 @@ Key map(int code) {
   case KEY_H: case KEY_HELP: return Key::Help;
   case KEY_TAB: return Key::Page;
   case KEY_N: return Key::Node;
+  case KEY_E: return Key::Elrs;
   case KEY_ENTER: case KEY_SPACE: return Key::Enter;
   case KEY_ESC: case KEY_BACKSPACE: return Key::Back;
   case KEY_F12: return Key::Shot; // Fn+P
   case KEY_Q: return Key::Quit;
   default: return Key::None;
   }
+}
+
+char typed(int code, bool shift) { // a US keyboard's
+  static const char *const rows[] = {"1234567890-=", "!@#$%^&*()_+", "qwertyuiop[]", "QWERTYUIOP{}", "asdfghjkl;'`", "ASDFGHJKL:\"~", "\\zxcvbnm,./", "|ZXCVBNM<>?"};
+  const auto in = [&](int first, int last, int row) { return code >= first && code <= last ? rows[row + shift][code - first] : '\0'; };
+  if (code == KEY_SPACE || code == KEY_BACKSPACE)
+    return code == KEY_SPACE ? ' ' : '\b';
+  for (const char c : {in(KEY_1, KEY_EQUAL, 0), in(KEY_Q, KEY_RIGHTBRACE, 2), in(KEY_A, KEY_GRAVE, 4), in(KEY_BACKSLASH, KEY_SLASH, 6)})
+    if (c)
+      return c;
+  return 0;
 }
 
 Key map_name(const std::string &n0, bool &shift) {
@@ -73,7 +85,7 @@ Key map_name(const std::string &n0, bool &shift) {
     Key key;
   } names[] = {{"left", Key::Left}, {"right", Key::Right}, {"up", Key::Up},       {"down", Key::Down},
                {"s", Key::Span},    {"g", Key::Agc},     {"p", Key::Peak},      {"b", Key::Band},
-               {"h", Key::Help},    {"tab", Key::Page},  {"n", Key::Node},      {"enter", Key::Enter},
+               {"h", Key::Help},    {"tab", Key::Page},  {"n", Key::Node}, {"e", Key::Elrs},      {"enter", Key::Enter},
                {"esc", Key::Back},  {"shot", Key::Shot}, {"q", Key::Quit}};
   for (const auto &e : names)
     if (n == e.name)
@@ -135,8 +147,9 @@ std::vector<KeyEvent> Input::poll() {
         if (ev[i].value == 0) // release
           continue;
         const Key k = map(ev[i].code);
-        if (k != Key::None)
-          out.push_back({k, _shift});
+        const char ch = typed(ev[i].code, _shift);
+        if (k != Key::None || ch)
+          out.push_back({k, _shift, ch});
       }
   }
   if (_fifo >= 0) {
@@ -148,6 +161,11 @@ std::vector<KeyEvent> Input::poll() {
     while ((nl = _line.find_first_of("\n ")) != std::string::npos) {
       const std::string w = _line.substr(0, nl);
       _line.erase(0, nl + 1);
+      if (w.rfind("type:", 0) == 0) {
+        for (const char ch : w.substr(5))
+          out.push_back({Key::None, false, ch});
+        continue;
+      }
       bool shift = false;
       const Key k = w.empty() ? Key::None : map_name(w, shift);
       if (k != Key::None)

@@ -1,3 +1,6 @@
 [submodule "external/wifi-sdr"]
 	path = external/wifi-sdr
 	url = https://github.com/snokvist/wifi-sdr.git
+[submodule "external/fpvNOW"]
+	path = external/fpvNOW
+	url = https://github.com/snokvist/fpvNOW.git

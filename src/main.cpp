@@ -2,7 +2,7 @@
 // wsdr-pocket: a Wi-Fi adapter as a pocket spectrum receiver on the M5Stack Cardputer Zero.
 //
 //   wsdr-pocket [--pid 0xb812] [--freq 5180e6] [--fb /dev/fb_lcd|none] [--kbd auto|PATH|none]
-//               [--keys FIFO] [--shots DIR] [--max-cont-msps 2.5]
+//               [--keys FIFO] [--shots DIR] [--max-cont-msps 2.5] [--elrs-rx PATH]
 //
 // --keys FIFO: key names written to the FIFO act as key presses (left, shift+right, s, g, shot, q...).
 // --max-cont-msps: the fastest continuous rate offered (default: the adapter's own limit). The
@@ -11,6 +11,7 @@
 // node instead (node_page.h): its hub, adapters and pairing; also while the service is (re)starting, so the
 // app never takes its adapters. --radio opens the radio anyway (stop the service first: wsdr-node).
 // The app switches between the two itself (NodeApi::set_service; README).
+// E, on any page: the ELRS page (elrs_page.h), which needs no adapter. --elrs-rx: its receiver, where it is not installed.
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -19,7 +20,9 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 
+#include "elrs_page.h"
 #include "fb.h"
 #include "input.h"
 #include "lease.h"
@@ -57,6 +60,7 @@ int main(int argc, char **argv) {
   std::string fbdev = "/dev/fb_lcd", kbd = "auto", fifo, shots;
   double max_cont = 80;
   bool radio_only = false;
+  std::string elrs_rx = "/usr/local/lib/wsdr-pocket/elrs-rx.sh";
   wsdr::RxSettings set;
   set.freq = 5180e6;
   set.rate_sel = 5;
@@ -70,10 +74,12 @@ int main(int argc, char **argv) {
     else if (k == "--keys") fifo = v, i++;
     else if (k == "--shots") shots = v, i++;
     else if (k == "--max-cont-msps") max_cont = std::strtod(v, nullptr), i++;
+    else if (k == "--elrs-rx") elrs_rx = v, i++;
     else if (k == "--radio") radio_only = true;
     else {
       std::fprintf(stderr, "usage: wsdr-pocket [--pid 0xb812] [--freq HZ] [--fb DEV|none] [--kbd auto|PATH|none]\n"
-                           "                   [--keys FIFO] [--shots DIR] [--max-cont-msps N] [--radio]\n");
+                           "                   [--keys FIFO] [--shots DIR] [--max-cont-msps N] [--radio]\n"
+                           "                   [--elrs-rx PATH]\n");
       return 2;
     }
   }
@@ -102,6 +108,8 @@ int main(int argc, char **argv) {
   std::unique_ptr<NodePage> node = !radio_only && NodeApi::installed() ? std::make_unique<NodePage>() : nullptr;
   std::unique_ptr<RadioPages> rp;
   Page *page = node.get();
+  ElrsPage elrs(elrs_rx);
+  Page *under = nullptr; // the page E was pressed on
   const auto open_radio = [&] { // (it opens the adapter itself)
     rp = std::make_unique<RadioPages>(pid, set, max_cont);
     page = &rp->spectrum;
@@ -151,10 +159,26 @@ int main(int argc, char **argv) {
     for (const KeyEvent &e : in.poll()) {
       if (page->key(e))
         continue;
-      if (e.key == Key::Enter && node) { // (the node page's "use the radio here?" panel)
+      if (under && (e.key == Key::Page || e.key == Key::Elrs)) {
+        page->leave();
+        page = std::exchange(under, nullptr);
+        page->enter();
+        continue;
+      }
+      if (e.key == Key::Elrs) {
+        if (!ElrsPage::installed(elrs_rx)) {
+          page->toast.show("the ELRS receiver is not installed (README)");
+          continue;
+        }
+        page->leave();
+        under = std::exchange(page, &elrs);
+        page->enter();
+        continue;
+      }
+      if (e.key == Key::Enter && node && !under) { // (the node page's "use the radio here?" panel)
         to_radio();
         break; // (the keys after it were meant for the old page)
-      } else if (e.key == Key::Node && rp && NodeApi::exists()) {
+      } else if (e.key == Key::Node && rp && !under && NodeApi::exists()) {
         if (twice(node_at, "N again: fleet node mode (lends the adapter)")) {
           to_node();
           break;

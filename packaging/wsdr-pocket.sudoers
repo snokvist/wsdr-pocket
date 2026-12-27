@@ -1,3 +1,5 @@
 # wsdr-pocket: the app turns fleet node mode (the wsdr-node service) on and off itself.
 # These two commands only, for the launcher's user (pi, in plugdev). Installed by install.sh.
 %plugdev ALL=(root) NOPASSWD: /usr/bin/systemctl enable --now wsdr-node, /usr/bin/systemctl disable --now wsdr-node
+# The ELRS page's receiver: root for the Wi-Fi chip's driver. This file only, without arguments.
+%plugdev ALL=(root) NOPASSWD: /usr/local/lib/wsdr-pocket/elrs-rx.sh ""

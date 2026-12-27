@@ -9,6 +9,7 @@ drawn straight to the 320×170 LCD.
   and the 8812BU's centre dip on 2.4 GHz at 10 MS/s and up are shaded and labelled, not hidden.
 - **Band map:** sweeps all of 2.4 GHz or 5 GHz (5080–6165 MHz) and stacks one row per sweep, under a
   trace of the latest sweep. A cursor picks a frequency; Tab opens the spectrum page there.
+- **ELRS page:** an ExpressLRS radio's sticks, link quality and level, heard by the board's **own Wi-Fi chip**, with no adapter ([below](#elrs)).
 - **Receive only.** The app never transmits.
 
 ## What the Cardputer Zero can do (measured)
@@ -41,9 +42,27 @@ sweeps with wifi-sdr's `Receiver::sweep` (200 ms per step, a 30 ms idle gap betw
 | `P` | max hold | max hold over sweeps |
 | `B` | 2.4 / 5 GHz | 2.4 / 5 GHz |
 | `H` | key help | |
+| `E` | ELRS page | ELRS page |
 | `Tab` | band map | spectrum (at the cursor) |
 | `Fn`+`P` | screenshot to `~/wsdr-pocket-*.png` | same |
 | `Esc` twice | exit | exit |
+
+## ELRS
+
+`E`, on any page, turns the Cardputer Zero's own Wi-Fi chip (a CYW43439) into a receiver and follows an ExpressLRS radio through its hops: both
+sticks, how many of its packets arrive, how strong it is. `Tab` goes back. The board has **no Wi-Fi** while the page shows; it is back some seconds after.
+
+- **ExpressLRS 3.x, 2.4 GHz, 50 Hz** packet rate; nothing else yet. Nothing is sent back, so the radio shows no telemetry.
+- It needs the **binding phrase**: typed on the page the first time (`P` changes it), and kept in `~/.config/wsdr-pocket/elrs-phrase`, readable by you alone.
+- It finds the radio within some seconds: it waits for a sync packet, which a 50 Hz link sends on one channel every 3.2 s.
+- **Take the battery out of everything bound to the radio first.** The page only listens, but the radio is on.
+- The level is an estimate, good to some 5 dB. How far it hears has not been tried.
+
+The receiver, `elrs-rx`, is a program of its own that runs as root through one sudo rule (`packaging/elrs-rx.sh`, no arguments); the app has no more
+rights than before. The decoder and the hop follower are [fpvNOW](https://github.com/snokvist/fpvNOW)'s, as a submodule; the radio is waybeam-sdr's `cypress/`.
+
+To install it, put these beside `install.sh` before running it: `elrs-rx` (this build), waybeam-sdr's `cypress/tools/*`, and `brcmfmac.ko` and `brcmfmac-cyw.ko`
+from its `cypress/driver/build.sh`. The two modules fit one kernel version only: after a kernel update the page says so, and they have to be built again.
 
 ## As a fleet node
 
@@ -66,7 +85,8 @@ that `install.sh` adds.
 The device itself is too small to build devourer, so build on a desktop and copy the binary over.
 
 ```sh
-git clone --recursive https://github.com/snokvist/wsdr-pocket   # or: git submodule update --init --recursive
+git clone https://github.com/snokvist/wsdr-pocket && cd wsdr-pocket
+git submodule update --init && git -C external/wifi-sdr submodule update --init external/devourer
 cmake -S . -B build && cmake --build build -j                    # native (a desktop with a framebuffer)
 ```
 
@@ -99,7 +119,7 @@ For testing over SSH, `--keys FIFO` makes the app read key names from a FIFO (`l
 
 ## Licence
 
-GPL-2.0-only (it links wifi-sdr and devourer, both GPL-2.0). `src/dsp.*` is wsdr-studio's spectrum
+GPL-2.0-only (it links wifi-sdr, devourer and fpvNOW's ExpressLRS decoder, all GPL-2.0). `src/dsp.*` is wsdr-studio's spectrum
 DSP, used unchanged. `src/font_data.h` holds the printable ASCII glyphs of the Terminus font
 (© Dimitar Zhekov, SIL Open Font License 1.1), made with `tools/psf2h.py`. This app shares no code
 with zerosdr (GPL-3.0); it was only a reference for what a handheld SDR on this device looks like.
