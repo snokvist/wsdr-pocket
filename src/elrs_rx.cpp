@@ -203,6 +203,8 @@ int main(int argc, char **argv) {
     for (std::string l; std::getline(std::cin, l);)
       ;
     g_stop = true;
+    std::this_thread::sleep_for(std::chrono::seconds(3)); // (a start that does not succeed goes on for half a minute: not waited for)
+    ::_exit(0);
   }).detach();
   int failed = 0;
   while (!g_stop) {

@@ -12,5 +12,7 @@ if out=$(./sdr-up.sh "$PWD" 2>&1); then
     ./elrs-rx
 else
     echo "error $(echo "$out" | tail -n 1)"
+    # refused before it touched anything (modules for another kernel, say): the Wi-Fi is as it was, leave it alone
+    ls /sys/kernel/debug/ieee80211/phy*/wsdr_ops > /dev/null 2>&1 || ! ls -d /sys/bus/sdio/drivers/brcmfmac/*/net/* > /dev/null 2>&1 || exit 0
 fi
 out=$(./sdr-down.sh 2>&1) || echo "wifi $(echo "$out" | tail -n 1)"

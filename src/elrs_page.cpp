@@ -16,6 +16,7 @@
 namespace pocket {
 namespace {
 constexpr size_t kLongest = 128; // of a phrase
+constexpr char kNoWifi[] = "The Wi-Fi did not come back: restart the board";
 
 std::string phrase_file() {
   const char *home = std::getenv("HOME");
@@ -99,7 +100,7 @@ std::string ElrsPage::tidy() {
       e.line.append(b, static_cast<size_t>(n));
     for (size_t nl; (nl = e.line.find('\n')) != std::string::npos; e.line.erase(0, nl + 1))
       if (e.line.rfind("wifi ", 0) == 0)
-        say = "The Wi-Fi did not come back: restart the board";
+        say = kNoWifi;
     if (ended)
       ::close(e.out);
     return ended;
@@ -112,6 +113,8 @@ void ElrsPage::take(const std::string &l) {
     _state = l.substr(6), _error.clear();
   } else if (l.rfind("error ", 0) == 0) {
     _error = l.substr(6);
+  } else if (l.rfind("wifi ", 0) == 0) { // (the last line: what went wrong before it stays)
+    _error += (_error.empty() ? "" : ". ") + std::string(kNoWifi);
   } else if (l.rfind("sticks ", 0) == 0) {
     _sticks = std::sscanf(l.c_str(), "sticks %d %d %d %d %d", &_ch[0], &_ch[1], &_ch[2], &_ch[3], &_switches) == 5;
   } else if (l.rfind("link ", 0) == 0) {
