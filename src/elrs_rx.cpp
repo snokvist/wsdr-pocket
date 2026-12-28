@@ -18,8 +18,10 @@
 #include <thread>
 #include <vector>
 
+#include <poll.h>
 #include <pthread.h>
 #include <sched.h>
+#include <unistd.h>
 
 #include "../external/fpvNOW/src/elrs_follow.h"
 #include "cyw43.h"
@@ -38,11 +40,11 @@ std::atomic<bool> g_stop{false};
 
 double now_s() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-// Keeps the packets inside the 8 bits. Searching, it does not know how strong they will be: far and near in turns, each for
-// longer than the 3.2 s a 50 Hz link takes to come back to the sync channel.
+// Keeps the packets inside the 8 bits. Searching, it does not know how strong they will be: near, far and beside the board in
+// turns, each for longer than the 3.2 s a 50 Hz link takes to come back to the sync channel.
 class Gain {
 public:
-  static constexpr int kMost = 26, kNear = 14;
+  static constexpr int kMost = 26, kNear = 14, kBeside = 6;
   int step = kNear;
 
   bool searching(double t) {
@@ -50,7 +52,7 @@ public:
       _since = t;
     if (t - _since < 3.6)
       return false;
-    _since = t, step = step > 20 ? kNear : kMost;
+    _since = t, step = step == kNear ? kMost : step == kMost ? kBeside : kNear;
     return true;
   }
   bool slot(const Follower::Slot &s) {
@@ -127,7 +129,7 @@ private:
   std::thread _t; // (last: it uses the others)
 };
 
-void receive(const Uid &uid) {
+void receive(const Uid &uid, double &since) { // since: when the samples began to come
   wsdr::Cyw43Config c;
   c.centres_mhz.clear();
   for (int k = 0; k < kChannels; k++)
@@ -137,6 +139,7 @@ void receive(const Uid &uid) {
   Follower link(uid, wsdr::Cyw43Rx::kFs, 0.4e6);
   wsdr::Cyw43Rx rx;
   rx.start(c);
+  since = now_s();
   Reader reader(rx);
   std::puts("state searching");
   std::vector<std::complex<float>> x;
@@ -177,9 +180,17 @@ void receive(const Uid &uid) {
   }
   rx.stop(); // (the reader's last read ends by itself then)
 }
+
+// Is there still somebody at the other end of the input? (--wanted, for the script: the phrase stays in the pipe)
+bool wanted() {
+  pollfd p{0, POLLIN, 0};
+  return ::poll(&p, 1, 0) < 0 || !(p.revents & (POLLHUP | POLLERR | POLLNVAL));
+}
 } // namespace
 
-int main() {
+int main(int argc, char **argv) {
+  if (argc > 1 && std::string(argv[1]) == "--wanted")
+    return wanted() ? 0 : 1;
   std::setvbuf(stdout, nullptr, _IOLBF, 0);
   std::signal(SIGPIPE, SIG_IGN);
   for (const int s : {SIGTERM, SIGINT, SIGHUP})
@@ -187,6 +198,7 @@ int main() {
   std::string phrase;
   if (!std::getline(std::cin, phrase) || phrase.empty())
     return std::puts("error no binding phrase"), 2;
+  // From here on it ends by _exit(): exit() would wait for the lock on the input that the thread below holds while it reads
   std::thread([] { // the app is gone, or done with it
     for (std::string l; std::getline(std::cin, l);)
       ;
@@ -194,16 +206,16 @@ int main() {
   }).detach();
   int failed = 0;
   while (!g_stop) {
-    const double t = now_s();
+    double since = 0; // (a start alone can take 10 s to fail)
     try {
-      receive(uid_of_phrase(phrase));
+      receive(uid_of_phrase(phrase), since);
     } catch (const std::exception &e) {
-      failed = now_s() - t > 10 ? 0 : failed + 1;
+      failed = since > 0 && now_s() - since > 10 ? 1 : failed + 1;
       std::printf("error %s\n", e.what());
       if (failed == 3)
-        return 1;
+        std::fflush(stdout), ::_exit(1);
       std::this_thread::sleep_for(std::chrono::milliseconds(500));
     }
   }
-  return 0;
+  std::fflush(stdout), ::_exit(0);
 }

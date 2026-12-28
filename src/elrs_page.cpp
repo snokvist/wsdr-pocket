@@ -15,6 +15,8 @@
 
 namespace pocket {
 namespace {
+constexpr size_t kLongest = 128; // of a phrase
+
 std::string phrase_file() {
   const char *home = std::getenv("HOME");
   return std::string(home ? home : "/tmp") + "/.config/wsdr-pocket/elrs-phrase";
@@ -39,7 +41,11 @@ bool ElrsPage::installed(const std::string &receiver) { return ::access(receiver
 ElrsPage::ElrsPage(std::string receiver) : _receiver(std::move(receiver)) {
   std::getline(std::ifstream(phrase_file()), _phrase);
 }
-ElrsPage::~ElrsPage() { stop(); }
+ElrsPage::~ElrsPage() {
+  stop();
+  for (const Ending &e : _ending)
+    ::close(e.out);
+}
 
 void ElrsPage::enter() {
   _typing = _phrase.empty(), _typed.clear();
@@ -61,6 +67,7 @@ void ElrsPage::start() {
   _pid = ::fork();
   if (_pid == 0) {
     ::dup2(in[0], 0), ::dup2(out[1], 1), ::dup2(out[1], 2);
+    std::signal(SIGPIPE, SIG_DFL);
     ::execlp("sudo", "sudo", "-n", _receiver.c_str(), static_cast<char *>(nullptr));
     ::_exit(127);
   }
@@ -76,11 +83,28 @@ void ElrsPage::start() {
 void ElrsPage::stop() {
   if (_in >= 0)
     ::close(_in);
-  if (_out >= 0)
-    ::close(_out);
   if (_pid > 0)
-    _ending.push_back(_pid);
+    _ending.push_back({_pid, _out, {}});
+  else if (_out >= 0)
+    ::close(_out);
   _in = _out = -1, _pid = -1, _state.clear();
+}
+
+std::string ElrsPage::tidy() {
+  std::string say;
+  std::erase_if(_ending, [&](Ending &e) {
+    const bool ended = ::waitpid(e.pid, nullptr, WNOHANG) != 0;
+    char b[1024];
+    for (ssize_t n; (n = ::read(e.out, b, sizeof b)) > 0;)
+      e.line.append(b, static_cast<size_t>(n));
+    for (size_t nl; (nl = e.line.find('\n')) != std::string::npos; e.line.erase(0, nl + 1))
+      if (e.line.rfind("wifi ", 0) == 0)
+        say = "The Wi-Fi did not come back: restart the board";
+    if (ended)
+      ::close(e.out);
+    return ended;
+  });
+  return say;
 }
 
 void ElrsPage::take(const std::string &l) {
@@ -99,7 +123,6 @@ void ElrsPage::take(const std::string &l) {
 }
 
 void ElrsPage::update() {
-  std::erase_if(_ending, [](pid_t p) { return ::waitpid(p, nullptr, WNOHANG) != 0; });
   if (_out < 0)
     return;
   char b[1024];
@@ -127,8 +150,13 @@ bool ElrsPage::key(const KeyEvent &e) {
       if (const std::string w = save_phrase(_phrase); !w.empty())
         toast.show("the phrase is not kept: " + w, 4000);
       start();
-    } else if (e.ch >= ' ' && _typed.size() < 40) {
-      _typed += e.ch;
+    } else if (e.ch >= ' ') {
+      if (e.repeat) // (the E that opened the page, still held)
+        return true;
+      if (_typed.size() < kLongest)
+        _typed += e.ch;
+      else
+        toast.show("no phrase longer than this");
     } else if (e.key == Key::Back && !_phrase.empty()) {
       _typing = false;
     } else if (e.key == Key::Back || e.key == Key::Page || e.key == Key::Shot) {
@@ -141,7 +169,7 @@ bool ElrsPage::key(const KeyEvent &e) {
     return true;
   }
   if (e.key == Key::Enter) {
-    if (_out < 0)
+    if (_out < 0 || !_error.empty()) // (with an error it may still be trying: a new one then)
       start();
     return true;
   }
@@ -159,7 +187,10 @@ void ElrsPage::draw(Canvas &c) {
   if (_typing) {
     draw_box(c, 8, 34, kScreenW - 16, 88);
     c.text(16, 42, "Binding phrase of the radio", kText);
-    c.text(16, 62, _typed + "_", kHold, Font::Big);
+    std::string shown = _typed + "_"; // (its end, when it is longer than the box)
+    while (Canvas::text_w(shown, Font::Big) > kScreenW - 32)
+      shown.erase(0, 1);
+    c.text(16, 62, shown, kHold, Font::Big);
     draw_wrapped(c, 16, 88, kScreenW - 32, "As it was set in the ExpressLRS configurator. Capitals count.", kDim, 120);
     keys = _phrase.empty() ? "Enter use it  Tab back" : "Enter use it  Esc keep the old one";
   } else if (!_error.empty()) {

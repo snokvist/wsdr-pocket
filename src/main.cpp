@@ -89,6 +89,7 @@ int main(int argc, char **argv) {
   }
   std::signal(SIGINT, [](int) { g_stop = 1; });
   std::signal(SIGTERM, [](int) { g_stop = 1; });
+  std::signal(SIGPIPE, SIG_IGN); // (the ELRS page writes to a program that may have ended)
 
   Canvas canvas(kScreenW, kScreenH);
   Framebuffer fb;
@@ -159,9 +160,13 @@ int main(int argc, char **argv) {
     for (const KeyEvent &e : in.poll()) {
       if (page->key(e))
         continue;
+      if (e.key == Key::Elrs && e.repeat)
+        continue; // (held: the page would come and go)
       if (under && (e.key == Key::Page || e.key == Key::Elrs)) {
         page->leave();
         page = std::exchange(under, nullptr);
+        if (rp)
+          rp->radio.pause(false);
         page->enter();
         continue;
       }
@@ -171,6 +176,8 @@ int main(int argc, char **argv) {
           continue;
         }
         page->leave();
+        if (rp)
+          rp->radio.pause(true); // the CPU is the ELRS receiver's
         under = std::exchange(page, &elrs);
         page->enter();
         continue;
@@ -198,6 +205,8 @@ int main(int argc, char **argv) {
         quit = true;
       }
     }
+    if (const std::string s = elrs.tidy(); !s.empty())
+      page->toast.show(s, 8000);
     page->update();
     page->draw(canvas);
     fb.show(canvas);

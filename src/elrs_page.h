@@ -27,12 +27,18 @@ public:
   bool key(const KeyEvent &e) override;
   void update() override;
   void draw(Canvas &c) override;
+  std::string tidy(); // call it all the time, on other pages too: receivers that are ending. Returns what the user has to know, or ""
 
 private:
   std::string _receiver, _phrase, _typed, _line, _state, _error;
   bool _typing = false;
   pid_t _pid = -1;
-  std::vector<pid_t> _ending; // stopped, and still giving the Wi-Fi back
+  struct Ending { // stopped, and still giving the Wi-Fi back
+    pid_t pid;
+    int out;
+    std::string line;
+  };
+  std::vector<Ending> _ending;
   int _in = -1, _out = -1; // the receiver's
   int _ch[4] = {512, 512, 0, 512}, _switches = 0;
   bool _sticks = false;

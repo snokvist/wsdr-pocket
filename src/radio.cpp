@@ -72,6 +72,16 @@ bool Radio::wait_quit(int ms) {
 
 void Radio::supervise() {
   while (!wait_quit(0)) {
+    if (_paused) {
+      if (_opened) {
+        std::unique_lock<std::shared_mutex> l(_rx_m);
+        _next = _rx.settings();
+        _opened = false;
+        _rx.close();
+      }
+      wait_quit(200);
+      continue;
+    }
     if (!_opened) {
       const uint16_t pid = _pid ? _pid : find_adapter();
       if (!pid) {
@@ -118,6 +128,8 @@ void Radio::supervise() {
     wait_quit(500);
   }
 }
+
+void Radio::pause(bool on) { _paused = on; }
 
 std::string Radio::open_error() const {
   std::lock_guard<std::mutex> l(_m);

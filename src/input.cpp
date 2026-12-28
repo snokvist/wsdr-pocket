@@ -149,7 +149,7 @@ std::vector<KeyEvent> Input::poll() {
         const Key k = map(ev[i].code);
         const char ch = typed(ev[i].code, _shift);
         if (k != Key::None || ch)
-          out.push_back({k, _shift, ch});
+          out.push_back({k, _shift, ch, ev[i].value == 2});
       }
   }
   if (_fifo >= 0) {

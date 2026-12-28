@@ -50,7 +50,7 @@ sweeps with wifi-sdr's `Receiver::sweep` (200 ms per step, a 30 ms idle gap betw
 ## ELRS
 
 `E`, on any page, turns the Cardputer Zero's own Wi-Fi chip (a CYW43439) into a receiver and follows an ExpressLRS radio through its hops: both
-sticks, how many of its packets arrive, how strong it is. `Tab` goes back. The board has **no Wi-Fi** while the page shows; it is back some seconds after.
+sticks, how many of its packets arrive, how strong it is. `Tab` goes back. The board has **no Wi-Fi** while the page shows; it is back some seconds after. An adapter that is plugged in rests meanwhile, and takes its 5 s to open again.
 
 - **ExpressLRS 3.x, 2.4 GHz, 50 Hz** packet rate; nothing else yet. Nothing is sent back, so the radio shows no telemetry.
 - It needs the **binding phrase**: typed on the page the first time (`P` changes it), and kept in `~/.config/wsdr-pocket/elrs-phrase`, readable by you alone.

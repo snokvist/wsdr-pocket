@@ -20,6 +20,7 @@ struct KeyEvent {
   Key key = Key::None;
   bool shift = false; // Shift held (coarse steps)
   char ch = 0;        // what it types, for a page that takes text ('\b': backspace); 0: nothing
+  bool repeat = false; // the key is being held
 };
 
 class Input {

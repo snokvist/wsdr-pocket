@@ -46,6 +46,7 @@ public:
   void sweep(const std::vector<double> &centres, double dwell_s, double gap_s);
   wsdr::RxSettings settings() const; // the open stream's, else the ones the next open uses
   wsdr::RxStatus status() const;
+  void pause(bool on); // the adapter closed (within half a second) until it is wanted again: then it takes its 5 s to open
 
   std::vector<Line> take_lines(); // path A rows since the last call (at most kMaxLines)
 
@@ -66,7 +67,7 @@ private:
   const uint16_t _pid;
   wsdr::Receiver _rx;
   mutable std::shared_mutex _rx_m; // exclusive: open/close; shared: UI calls on an open _rx
-  std::atomic<bool> _opened{false};
+  std::atomic<bool> _opened{false}, _paused{false};
   std::atomic<unsigned> _opens{0};
   wsdr::RxSettings _next;          // what the next open uses (guarded by _rx_m)
   wsdr::RxCaps _caps;              // (guarded by _rx_m)
