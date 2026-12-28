@@ -13,19 +13,21 @@ namespace pocket {
 
 enum class Key {
   None, Left, Right, Up, Down, // tune / gain
-  Span, Agc, Peak, Band, Help, Page, Node, Enter, Back, Shot, Quit
+  Span, Agc, Peak, Band, Help, Page, Node, Elrs, Enter, Back, Shot, Quit
 };
 
 struct KeyEvent {
   Key key = Key::None;
   bool shift = false; // Shift held (coarse steps)
+  char ch = 0;        // what it types, for a page that takes text ('\b': backspace); 0: nothing
+  bool repeat = false; // the key is being held
 };
 
 class Input {
 public:
   ~Input();
   // kbd: an evdev path, or "auto" (the device named tca8418*), or "" (none). fifo: a path to create
-  // and read key names from ("left", "S", "shift+right", ...), or "".
+  // and read key names from ("left", "S", "shift+right", ...; "type:abc" types), or "".
   // err: what failed (the keyboard and the FIFO are independent; either may work without the other).
   void open(const std::string &kbd, const std::string &fifo, std::string &err);
   std::vector<KeyEvent> poll(); // non-blocking; key presses and autorepeats since the last call
